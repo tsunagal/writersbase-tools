@@ -286,6 +286,7 @@ mastodon_statuses_remove:
     DB_PORT: 5432
 ```
 
+- ⚠ 名前は**大文字にして**渡します（設定を読むときに小文字になるため・#234）。小文字の環境変数は渡せません。⚠ 1.14.1 までは小文字のまま渡っていて、YAML に書いた `DB_PORT` は効いていませんでした
 - ⚠ `RAILS_ENV` は上の `rails_env` が勝ちます
 - ⚠⚠ **値は `sudo -u <user> env K=V ...` の引数に載り、`ps` から読めます。**資格情報を置かないでください
 
@@ -345,7 +346,7 @@ mastodon_statuses_remove:
 
 古いリモート投稿を消します（#162）。受け持つのは**週 1 回の流入ぶん**で、weekly の periodic に載せる想定です。
 
-- ⚠⚠ **`statuses remove` は pgbouncer を通すと動きません**（一時テーブルと `CREATE INDEX CONCURRENTLY` を使うため）。挟んでいるノードは `env` に `DB_PORT` を書いて PostgreSQL へ直接つないでください
+- ⚠ 接続先（pgbouncer か直結か）を明示したいノードは、`env` に `DB_PORT` を書きます。⚠ 書かなければ Mastodon の `.env.production` のとおりにつながります。chubo2 の 3 台は pgbouncer 経由のまま毎週成功していて、書かないことにしました（pooza/chubo2#327）
 - 残したいタグは `commands` を上書きして `--keep-tags=precure_fun,宮本佳那子` のように足します（日本語のタグ名も通ります）。⚠ 引数は**空白で区切る**ので、タグ名に空白は使えません
 - ⚠ `--compress-database` は付けないでください（長時間ロックを取ります）。孤児メディアもこの回で消すので `--skip-media-remove` も付けません
 

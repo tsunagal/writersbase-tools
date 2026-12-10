@@ -1,15 +1,15 @@
 module WritersBase
   class MastodonStatusesRemoveToolTest < TestCase
-    ENV_KEY = '/mastodon_statuses_remove/env/DB_PORT'.freeze
+    ENV_PREFIX = '/mastodon_statuses_remove/env/'.freeze
+    # ⚠ YAML から読んだ名前は小文字になる（#234）
+    ENV_KEY = "#{ENV_PREFIX}db_port".freeze
 
+    # ⚠ 配備先の設定（node yaml の `commands` / `env`）に左右されないよう、env は空にしてから始める（#234）。
+    # 片付けは `TestCase#teardown` の `config.reload`
     def setup
+      keys = config.each_with_object([]) {|(key, _), found| found.push(key) if key.start_with?(ENV_PREFIX)}
+      keys.each {|key| config.delete(key)}
       @tool = Tool.create('mastodon_statuses_remove')
-    end
-
-    def teardown
-      config.delete(ENV_KEY)
-      config.delete('/mastodon_statuses_remove/env/RAILS_ENV')
-      config.delete('/mastodon_statuses_remove/env/DB-PORT')
     end
 
     def test_exec
@@ -23,9 +23,12 @@ module WritersBase
       assert_kind_of(String, @tool.description)
     end
 
-    # ⚠ `--compress-database` は長時間ロックを取るので既定に入れない（#162）
+    # ⚠ `--compress-database` は長時間ロックを取るので既定に入れない（#162）。
+    # 配備先が上書きしていることがあるので、既定は application.yaml から読む
     def test_default_commands
-      assert_equal(['statuses remove --days 90'], @tool.commands)
+      path = File.join(Environment.dir, 'config/application.yaml')
+
+      assert_equal(['statuses remove --days 90'], YAML.load_file(path).dig('mastodon_statuses_remove', 'commands'))
     end
 
     def test_env_absent
@@ -40,7 +43,16 @@ module WritersBase
       command = @tool.send(:login_command, ['statuses', 'remove'])
 
       assert_equal('5432', command.env['DB_PORT'])
+      assert_nil(command.env['db_port'])
       assert_equal(config['/mastodon/rails_env'], command.env['RAILS_ENV'])
+    end
+
+    # 大文字で書いた名前もそのまま渡る
+    def test_env_upper_case
+      config["#{ENV_PREFIX}DB_PORT"] = 5432
+      command = @tool.send(:login_command, ['statuses', 'remove'])
+
+      assert_equal({'DB_PORT' => '5432', 'RAILS_ENV' => config['/mastodon/rails_env']}, command.env)
     end
 
     # ⚠ ツールごとの設定なので、ほかの tootctl の道具には渡らない
@@ -53,14 +65,14 @@ module WritersBase
 
     # ⚠ RAILS_ENV は /mastodon/rails_env が正本
     def test_rails_env_wins
-      config['/mastodon_statuses_remove/env/RAILS_ENV'] = 'development'
+      config["#{ENV_PREFIX}rails_env"] = 'development'
       command = @tool.send(:login_command, ['version'])
 
       assert_equal(config['/mastodon/rails_env'], command.env['RAILS_ENV'])
     end
 
     def test_invalid_env_name
-      config['/mastodon_statuses_remove/env/DB-PORT'] = 5432
+      config["#{ENV_PREFIX}db-port"] = 5432
 
       assert_raise(RuntimeError) {@tool.send(:login_command, ['version'])}
     end

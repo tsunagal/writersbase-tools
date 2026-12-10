@@ -59,12 +59,14 @@ module WritersBase
     # ⚠⚠ **値は `sudo -u <user> env K=V ...` の引数に載り、`ps` から読める。**資格情報を置かないこと。
     # ⚠ `RAILS_ENV` は `/mastodon/rails_env` が勝つ（正本を 2 つにしない）。
     # ⚠ 設定は `/<ツール名>/env/<名前>` へ平らにされているので、接頭辞で拾う。
+    # ⚠⚠ **平らにするときに名前が小文字になる**（ginseng-core の `key_flatten`）ので、大文字へ戻す（#234）。
+    # 1.9.0〜1.14.1 は `DB_PORT` が `db_port` で渡り、効いていなかった。小文字の環境変数は渡せない。
     def tootctl_env
       prefix = "/#{underscore}/env/"
       return config.each_with_object({}) do |(key, value), env|
         next unless key.start_with?(prefix)
         next if value.nil?
-        name = key.delete_prefix(prefix)
+        name = key.delete_prefix(prefix).upcase
         raise "#{key}: 環境変数の名前として使えません" unless ENV_NAME_PATTERN.match?(name)
         env[name] = value.to_s
       end
