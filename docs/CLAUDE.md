@@ -66,9 +66,41 @@ VPS 上で定期実行する保守バッチの受け皿。**2026-09-02 に独立
 7. `gh release create vX.Y.Z --target main --title "X.Y.Z"` でタグとリリースノートを作る
 8. **リリース後**: 利用側へ反映する。⚠ **タグを打っただけでは 1 台にも届かない** — [deployment.md](deployment.md) の 2 経路を回し、pooza/chubo2 の `docs/infra-history.md` に反映を記録する
 
-### v1.14.1（2026-12-10 タグ）—— ⏳ **writersBASE 側への反映待ち**
+### v1.15.0（2026-12-10 タグ）—— ⏳ **反映待ち**
 
-**最新タグは v1.14.1**（公開 2026-12-10）。マイルストーン `1.14.1` は閉じた。⚠ **#237 だけを先に出したパッチ**（12-09 から writersBASE の 3 台で `wordpress_outdated` が毎朝 DOWN になっていた）。⏳ **反映の受け皿は tsunagal/writersbase-env#261**（2026-12-10 起票）。⚠ `bundle install` も `rake install` も不要（Gem の版も periodic スクリプトの中身も 1.14.0 と同じ）。⚠ **chubo2 管理の台は `wordpress_outdated` を使っていないので、反映を急ぐ理由は無い**（受け皿は立てていない。次の版で一緒に上げてもらう）
+**最新タグは v1.15.0**（公開 2026-12-10）。マイルストーン `1.15.0` は閉じた。⏳ **反映の受け皿は pooza/chubo2#330（新規）と tsunagal/writersbase-env#261**（1.14.1 のものへ相乗りさせ、タイトルも 1.15.0 へ直した）。⚠ `bundle install` も `rake install` も不要（Gem の版も periodic スクリプトの中身も 1.14.0 と同じ）
+
+`/package/version` は 1.15.0（#242 でバンプ）。
+
+| Issue | 内容 | 状態 |
+| --- | --- | --- |
+| #242 | バンプ | ✅ #243 |
+| #234 | tootctl の `env` の名前が小文字で渡る（`DB_PORT` が 1.9.0 から効いていなかった） | ✅ #244 |
+| #207 | Sentry へ送る前の伏せ方を `Masking#mask` に寄せる（1.12.0 のレビューの 🟡） | ✅ #245 |
+
+- #234: `tootctl_env` で名前を `upcase` する。⚠ 小文字の環境変数は渡せない。✅ 接続先が変わる台は無い（chubo2 は 2026-12-07 に `DB_PORT` を書くのをやめた・chubo2#327）。⚠ あわせて `MastodonStatusesRemoveToolTest` を配備先の設定に左右されない形にした（`setup` で env を空にし、片付けは `TestCase#teardown` に任せる。既定の `commands` は `application.yaml` から読む）
+- #207: `scrub_sentry_text` は `Masking#mask`（`mask_fields_in(mask_urls_in(text))`）を通してから `/sentry/scrub_patterns` を当てる。`scrub_patterns` から URL の userinfo を外した（Masking が伏せる）。⚠ 残した 3 本は Masking が拾わない形への保険（`MYSQL_PWD` / `PGPASSWORD`・既定に無い `auth_key`・パスが `mask_url_paths` に当たらない `--webhook`）。⚠ ログと同じく `invalid token: expired` → `invalid token: [FILTERED]`
+- ⚠ README の「`statuses remove` は pgbouncer を通すと動かない」は誤りだったので直した（chubo2 の 3 台は pgbouncer 経由で毎週成功している）
+
+#### リリース前レビュー・実機確認: 2026-12-10（1.15.0）
+
+v1.14.1 から `main`（`cf816c5`）までのコードの差分は `mastodon_tootctl.rb`・`writers_base.rb`・`config/application.yaml`（`scrub_patterns` と版）の 3 ファイル。**赤 0・黄 0・緑 1。**Dependabot の open アラートは 0 件・`main` の CI は緑・Codex の指摘は 3 本とも無し（#243〜#245）。
+
+- ⭕ `RAILS_ENV` は upcase しても `/mastodon/rails_env` が勝つ（`merge` の順は変えていない）
+- 緑: `scrub_sentry_event` は伏せる途中で例外が出ると、伏せずに送る（`rescue` で event をそのまま返す）。1.6.0 からの形で、`Masking#mask` は不正なバイト列でも落ちない作りなので送る
+
+| 見たこと | 台 | 結果 |
+| --- | --- | --- |
+| `bundle check` → `rake test`（cron 相当の `sudo env -i`・台の gem のまま） | zugoga | ✅ 183 件・失敗 0・omission 6（1.14.0 で落ちた 2 件が通る） |
+| 実際の設定から読んだ tootctl の env | zugoga | ✅ `mastodon_statuses_remove` / `mastodon_maintenance` とも `RAILS_ENV` だけ |
+| `WritersBase.capture_error` で Sentry へ 1 件 | dev27 | ✅ `WRITERSBASE-TOOLS-B`。見出しも本文も `token: [FILTERED] password: [FILTERED] auth_key=[FILTERED] postgres://u:[FILTERED]@h/db`・`release` 1.15.0。確認後に resolve |
+| 手元で `config/<ホスト名>.yaml` に `env: DB_PORT: 5432` | 手元 | ✅ 修正前は `db_port`、修正後は `DB_PORT` |
+
+- ⚠ 展開先は `git archive` で `/var/tmp` へ置き、終わったら消した（両台とも v1.14.0 のまま）。⚠ zugoga で `rake test` を回したので、テストのログ行が `/var/log/writersbase-tools.log` に混じっている
+
+### v1.14.1（2026-12-10 タグ）—— ⚠ **配らないまま v1.15.0 が出た**
+
+**当時の最新タグ**（公開 2026-12-10）。マイルストーン `1.14.1` は閉じた。⚠ **#237 だけを先に出したパッチ**（12-09 から writersBASE の 3 台で `wordpress_outdated` が毎朝 DOWN になっていた）。反映の受け皿は tsunagal/writersbase-env#261（2026-12-10 起票・1.15.0 へ相乗り）。⚠ `bundle install` も `rake install` も不要（Gem の版も periodic スクリプトの中身も 1.14.0 と同じ）。⚠ **chubo2 管理の台は `wordpress_outdated` を使っていないので、反映を急ぐ理由は無い**（受け皿は立てていない。次の版で一緒に上げてもらう）
 
 `/package/version` は 1.14.1（#238 でバンプ）。
 
@@ -104,7 +136,7 @@ v1.14.0 から `main`（`e6dee58`）までのコードの差分は `wordpress_ou
 - ⚠⚠ **#157 は反映の順番が決まっている。**tools の見直しを zugoga に入れる → pooza/mastodon#1037（#975 の実装）をマージ → 次の Mastodon の版上げで zugoga へ。⚠ **逆順だと、一部のコピーに失敗した日に成功ぶんの告知が消える**（次回は差分ゼロで二度と出ない）。向こうは tools が zugoga に入るまで #1037 をマージしない。⚠ **zugoga に入ったら #1037 にコメントで知らせる**
 - #975 の仕様: 一部のコピーに失敗 → 成功ぶんの下書きを出し終えてから exit 1（stderr に `Failed to copy N emoji`）。取得の失敗（`MisskeyEmojiSync::Error`）→ 下書きを出さずに exit 1。⚠ 下書きの無い非ゼロ終了は、書式のずれ（#144）ではなく同期の失敗として 1 件だけ積む
 - ⚠ 取得の失敗は、以前は例外で抜けていたが、いまは `failure` に積んで返す（`bin/wb` が `ToolError` にするので、Sentry / Kuma へ届くのは同じ）
-- ⏳ **1.14.0 の実機確認で、#162 の `env` が YAML からは効いていないことが分かった**（**#234**・ginseng-core の `key_flatten` が名前を小文字にする）。実害は無いので**次の版で直す**（2026-12-05 オーナー判断）。✅ **直しても接続先が変わる台は無くなった** —— chubo2 は `DB_PORT` を書いていた 3 台（zugoga / shallu / gomander）から**書くのをやめて配り直した**（2026-12-07 オーナー判断・chubo2 `f869314`・**pooza/chubo2#327 はクローズ**）。weekly は今までどおり pgbouncer 経由
+- ✅ **1.14.0 の実機確認で、#162 の `env` が YAML からは効いていないことが分かった**（✅ 1.15.0 で直した）（**#234**・ginseng-core の `key_flatten` が名前を小文字にする）。実害は無いので**次の版で直す**（2026-12-05 オーナー判断）。✅ **直しても接続先が変わる台は無くなった** —— chubo2 は `DB_PORT` を書いていた 3 台（zugoga / shallu / gomander）から**書くのをやめて配り直した**（2026-12-07 オーナー判断・chubo2 `f869314`・**pooza/chubo2#327 はクローズ**）。weekly は今までどおり pgbouncer 経由
 
 #### リリース前レビュー: 2026-12-05（1.14.0）
 
@@ -164,7 +196,7 @@ v1.14.0 から `main`（`e6dee58`）までのコードの差分は `wordpress_ou
 **緑（起票せず・次に触るときの申し送り）**
 
 - HTTP の失敗は、ginseng-core が自分で error の行を 1 本残す（`error:` / `url:` / `count:` 付き・`url:` は `[FILTERED]`）。`Heartbeat` の `ハートビート送信失敗` の warn と並んで出る
-- 1.12.0 の 🟡 #207（Sentry へ送る前の伏せ方）は open のまま持ち越し
+- 1.12.0 の 🟡 #207（Sentry へ送る前の伏せ方）は open のまま持ち越し（✅ 1.15.0 で直した）
 
 #### 実機確認: 2026-12-05（1.13.0・dev24 / dev27）
 
@@ -655,9 +687,10 @@ v1.14.0 から `main`（`e6dee58`）までのコードの差分は `wordpress_ou
 
 ### 反映後に見えた失敗（2026-12-10 時点・Sentry `writersbase-tools`）
 
-⚠ **1.6.0 が見せてくれたもの。**Sentry に出ているのは計 10 件（2026-12-05 までの 8 件と、その後の `-9` / `-A`）。うち 3 件（`-1` / `-2` / `-5`）は疎通確認のために意図的に投げたもので、**実害があるのは次の 4 件**。⚠ **未解決は 8 件**（`-7` は 2026-09-18、`-9` は 2026-12-10 に resolved）。✅ **2026-09-26（`-8`）を最後に、2026-12-05 まで新規は 1 件も無かった**（v1.12.0 を配ってからの 1 か月を含む）。その後の 2 件は下の箇条の先頭 2 つ。⚠ **ただし下の「道具が 1 行も走らない止まり方」は Sentry に出ない**。
+⚠ **1.6.0 が見せてくれたもの。**Sentry に出ているのは計 11 件（2026-12-05 までの 8 件と、その後の `-9` / `-A` / `-B`）。うち 3 件（`-1` / `-2` / `-5`）は疎通確認のために意図的に投げたもので、**実害があるのは次の 4 件**。⚠ **未解決は 8 件**（`-7` は 2026-09-18、`-9` と `-B` は 2026-12-10 に resolved）。✅ **2026-09-26（`-8`）を最後に、2026-12-05 まで新規は 1 件も無かった**（v1.12.0 を配ってからの 1 か月を含む）。その後の 2 件は下の箇条の先頭 2 つ。⚠ **ただし下の「道具が 1 行も走らない止まり方」は Sentry に出ない**。
 
 - ✅ **`wordpress_outdated` が「WordPress 7.1 の最新版を API から引けません」**（`WRITERSBASE-TOOLS-A`・12-09 / 12-10 に計 6 件・dev1 / dev2 / staging）。WordPress 7.2 の公開で、同じ系の最新に載っているノードが例外になっていた。**#237 として v1.14.1 で直した**（反映は writersbase-env#261）。⚠ 反映を見てから resolve する
+- ⭕ **`WRITERSBASE-TOOLS-B`** は 1.15.0 の実機確認で意図的に送った 1 件（#207 の伏せ方の確認・resolve 済み）
 - ✅ **`bin/test.rb` が status 1**（`WRITERSBASE-TOOLS-9`・1 件・2026-12-05 10:20Z・zugoga・`release` 1.14.0）。1.14.0 の実機確認で zugoga の `rake test` が 2 件落ちた回（#234）の跡。⚠ **DSN のある台で `rake test` を回すと、テストの失敗も Sentry へ載る**。2026-12-10 に resolve した
 
 - 🔴 **FreeBSD を 15.1 へ上げた DNS 機 2 台（pirazal / pirazis）で、pdns の日次ダンプが 2026-10-04 から 4 日止まった**（chubo2#240・記録は chubo2 `docs/infra-history.md` の 2026-10-08）。`pkg-static upgrade -f` で ruby が `amd64-freebsd15` 向けに入れ替わって **root の gem（native 拡張）が外れ**、periodic スクリプトが先頭の `bundle check` で exit 1 になった。⚠ **#68 の設計どおりの落ち方**（黙って `bundle install` しない）で、⚠⚠ **Ruby が起動しないので Sentry にも `writersbase-tools.log` にも何も出ない**。拾ったのは **Kuma の push モニタ**（interval 32 時間なので検知まで 1 日半）。07-18 の `ruby33` 消失（deas / pirazal / pirazis）と同じ型。⚠ **残りの 14.5 の台（deas / zugoga / shallu ほか）でも同じことが起きる** —— chubo2 は手順に「レシピを流して periodic を手で 1 回回す」を足した（`docs/infra-common.md`）。✅ **1.10.0（#174）で、`bundle check` で落ちたときに Kuma へ `down` を送るようにした**（⚠ 配って `rake install` を流し直すまでは効かない。⚠ `ruby` 自体が起動しない止まり方は、それでも interval 切れ待ち）
