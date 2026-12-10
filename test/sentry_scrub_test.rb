@@ -55,6 +55,32 @@ module WritersBase
       assert_match(/--webhook \[FILTERED\]/, result)
     end
 
+    # 🔴 ログでは伏せるのに Sentry では素通り、をなくす（#207）
+    def test_key_colon_value
+      result = scrubbed('rclone failed: token: abc123XYZ')
+
+      assert_not_match(/abc123XYZ/, result)
+      assert_match(/token: \[FILTERED\]/, result)
+      assert_not_match(/hunter2secret/, scrubbed('password: hunter2secret x'))
+    end
+
+    # Masking の既定に無い名前は scrub_patterns が拾う
+    def test_auth_key
+      assert_not_match(/k1secret/, scrubbed('failed auth_key=k1secret'))
+    end
+
+    # パスが mask_url_paths に当たらない webhook も scrub_patterns が拾う
+    def test_webhook_option_unknown_path
+      assert_not_match(/abc999/, scrubbed('failed --webhook=https://hooks.example/hooks/abc999'))
+    end
+
+    # ⚠ ツールの失敗の文面で原因が読めること
+    def test_preserves_error_message
+      result = scrubbed('zstd: error 25 : Write error : No space left on device (cannot write compressed block)')
+
+      assert_match(/No space left on device/, result)
+    end
+
     def test_preserves_plain_message
       assert_match(/zstd が見つかりません/, scrubbed('zstd が見つかりません'))
     end
