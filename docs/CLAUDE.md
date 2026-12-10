@@ -66,9 +66,32 @@ VPS 上で定期実行する保守バッチの受け皿。**2026-09-02 に独立
 7. `gh release create vX.Y.Z --target main --title "X.Y.Z"` でタグとリリースノートを作る
 8. **リリース後**: 利用側へ反映する。⚠ **タグを打っただけでは 1 台にも届かない** — [deployment.md](deployment.md) の 2 経路を回し、pooza/chubo2 の `docs/infra-history.md` に反映を記録する
 
-### v1.14.0（2026-12-05 タグ）—— ✅ **2026-12-05 に chubo2 管理の 13 台へ配った**
+### v1.14.1（2026-12-10 タグ）—— ⏳ **writersBASE 側への反映待ち**
 
-**最新タグは v1.14.0**（公開 2026-12-05）。マイルストーン `1.14.0` は閉じた。v1.13.0 が配られないうちに出したので、反映の受け皿は v1.13.0 のもの（pooza/chubo2#325 と tsunagal/writersbase-env#258）へ相乗りさせた（タイトルも 1.14.0 へ直した）。✅ **2026-12-05 に chubo2 が 13 台（zugoga → dev24〜27・dev29・noah・shallu・gomander・vulcan・pirazal・pirazis → deas）を v1.12.0 から上げた**（v1.13.0 を飛ばした・`bin/chubo --recipes=writersbase_tools`・全台 `bundle check` 通過）。**pooza/chubo2#325 はクローズ**・記録は chubo2 `bb95328`。⚠ こちらでも zugoga・deas・vulcan・dev27・dev29 で `git describe --tags` が v1.14.0 なのを見た。✅ **zugoga に入ったので pooza/mastodon#1037 へ知らせた**（2026-12-05）。⏳ **writersBASE 側のノードは別経路**（tsunagal/writersbase-env#258・open）
+**最新タグは v1.14.1**（公開 2026-12-10）。マイルストーン `1.14.1` は閉じた。⚠ **#237 だけを先に出したパッチ**（12-09 から writersBASE の 3 台で `wordpress_outdated` が毎朝 DOWN になっていた）。⏳ **反映の受け皿は tsunagal/writersbase-env#261**（2026-12-10 起票）。⚠ `bundle install` も `rake install` も不要（Gem の版も periodic スクリプトの中身も 1.14.0 と同じ）。⚠ **chubo2 管理の台は `wordpress_outdated` を使っていないので、反映を急ぐ理由は無い**（受け皿は立てていない。次の版で一緒に上げてもらう）
+
+`/package/version` は 1.14.1（#238 でバンプ）。
+
+| Issue | 内容 | 状態 |
+| --- | --- | --- |
+| #238 | バンプ | ✅ #239 |
+| #237 | `wordpress_outdated` が新しい系の公開後に毎朝 DOWN になる（WordPress 7.2・env からの報告） | ✅ #240 |
+
+- 原因: 導入版が同じ系の最新だと、更新 API は**同じ系の候補を返さない**（2026-12-10 の実測: `version=7.1.5` → 7.2 だけ、`version=7.0.9` → 7.2 と 7.1.5、`version=7.1.4` → 7.2 と 7.1.5）。`latest_in_branch` はこれを「提供打ち切り」として例外にしていた
+- いまは、同じ系の候補が無く**新しい系の候補がある**ときは「同じ系の最新に載っている」と扱い、`up` の msg を `OK 新しい系 7.2 あり` にする。候補が 1 件も無い・古い系しか無いときは従来どおり例外
+- ⚠⚠ **「系の提供が打ち切られたら要対応」の判定は捨てた。**この応答からは見分けられない（最初に試した「すぐ次の系なら UP、2 系以上離れたら例外」は、保守中の 7.0 系の最新 7.0.9 でも DOWN になる）。新しい系へ上げるかどうかは利用側が決める
+
+#### リリース前レビュー・実機確認: 2026-12-10（1.14.1）
+
+v1.14.0 から `main`（`e6dee58`）までのコードの差分は `wordpress_outdated_tool.rb` と `/package/version` の 2 ファイルだけ。**赤 0・黄 0・緑 0。**Dependabot の open アラートは 0 件・`main` の CI は緑・Codex の指摘も無し（#239 / #240）。
+
+- 手元で、本物の更新 API に対して仮の `version.php` を 4 通り（7.1.5 / 7.0.9 は `alert` なしで msg に新しい系、7.1.4 / 7.0.3 は同じ系の最新を `alert`）
+- dev27（Ubuntu・ruby 3.3.8）で、`main` を `git archive` で `/var/tmp` へ展開し、台にある gem のまま（`bundle check` 通過）cron 相当の `sudo env -i ... LANG=C.UTF-8` から: テスト 14 件・失敗 0、7.1.5 と 7.1.4 で上と同じ結果。終わったら消した
+- ⚠ **Kuma へ送る経路（`bin/wb`）と、実際の writersBASE のノードでは回していない**（`status_message` を `up` に載せる口は #141 からのもの）
+
+### v1.14.0（2026-12-05 タグ）—— ✅ **2026-12-07 までに 16 台へ配った**（chubo2 の 13 台・writersBASE の 3 台）
+
+**当時の最新タグ**（公開 2026-12-05）。マイルストーン `1.14.0` は閉じた。v1.13.0 が配られないうちに出したので、反映の受け皿は v1.13.0 のもの（pooza/chubo2#325 と tsunagal/writersbase-env#258）へ相乗りさせた（タイトルも 1.14.0 へ直した）。✅ **2026-12-05 に chubo2 が 13 台（zugoga → dev24〜27・dev29・noah・shallu・gomander・vulcan・pirazal・pirazis → deas）を v1.12.0 から上げた**（v1.13.0 を飛ばした・`bin/chubo --recipes=writersbase_tools`・全台 `bundle check` 通過）。**pooza/chubo2#325 はクローズ**・記録は chubo2 `bb95328`。⚠ こちらでも zugoga・deas・vulcan・dev27・dev29 で `git describe --tags` が v1.14.0 なのを見た。✅ **zugoga に入ったので pooza/mastodon#1037 へ知らせた**（2026-12-05）。✅ **writersBASE 側も 2026-12-07 に dev1 → dev2 → staging へ流した**（ノード宣言の `tools.branch` を v1.14.0 に固定・env `33915c2`・3 台とも cron.daily を手で回して exit 0・**tsunagal/writersbase-env#258 はクローズ**）
 
 `/package/version` は 1.14.0（#229 でバンプ）。
 
@@ -81,7 +104,7 @@ VPS 上で定期実行する保守バッチの受け皿。**2026-09-02 に独立
 - ⚠⚠ **#157 は反映の順番が決まっている。**tools の見直しを zugoga に入れる → pooza/mastodon#1037（#975 の実装）をマージ → 次の Mastodon の版上げで zugoga へ。⚠ **逆順だと、一部のコピーに失敗した日に成功ぶんの告知が消える**（次回は差分ゼロで二度と出ない）。向こうは tools が zugoga に入るまで #1037 をマージしない。⚠ **zugoga に入ったら #1037 にコメントで知らせる**
 - #975 の仕様: 一部のコピーに失敗 → 成功ぶんの下書きを出し終えてから exit 1（stderr に `Failed to copy N emoji`）。取得の失敗（`MisskeyEmojiSync::Error`）→ 下書きを出さずに exit 1。⚠ 下書きの無い非ゼロ終了は、書式のずれ（#144）ではなく同期の失敗として 1 件だけ積む
 - ⚠ 取得の失敗は、以前は例外で抜けていたが、いまは `failure` に積んで返す（`bin/wb` が `ToolError` にするので、Sentry / Kuma へ届くのは同じ）
-- ⏳ **1.14.0 の実機確認で、#162 の `env` が YAML からは効いていないことが分かった**（**#234**・ginseng-core の `key_flatten` が名前を小文字にする）。実害は無いので**次の版で直す**（2026-12-05 オーナー判断）。直すと `DB_PORT` を書いた台で接続先が変わるので、残すかどうかを pooza/chubo2#327 で確認してもらっている
+- ⏳ **1.14.0 の実機確認で、#162 の `env` が YAML からは効いていないことが分かった**（**#234**・ginseng-core の `key_flatten` が名前を小文字にする）。実害は無いので**次の版で直す**（2026-12-05 オーナー判断）。✅ **直しても接続先が変わる台は無くなった** —— chubo2 は `DB_PORT` を書いていた 3 台（zugoga / shallu / gomander）から**書くのをやめて配り直した**（2026-12-07 オーナー判断・chubo2 `f869314`・**pooza/chubo2#327 はクローズ**）。weekly は今までどおり pgbouncer 経由
 
 #### リリース前レビュー: 2026-12-05（1.14.0）
 
@@ -630,9 +653,12 @@ VPS 上で定期実行する保守バッチの受け皿。**2026-09-02 に独立
 
 ⚠⚠ **手でタグを打つ運用は滞留する**（pooza/ginseng-style は 4 gem に計 8 版ぶんの滞留を実測している）。⚠ ただし ginseng-style の `release-tag` composite action は**配布物（gem）を持つリポジトリ向け**で、そのままは載らない。**「version とタグのずれを検査して知らせる」部分だけを採るのが現実的**。⚠ **v1.6.1 では滞留しなかった**（マイルストーン着手時にバンプ → 消化 → 即日タグ）。⚠⚠ **バンプとタグ打ちは 2026-09-18 に委譲された**（バンプは新マイルストーン着手時、タグはリリース手順を通してから）。
 
-### 反映後に見えた失敗（2026-12-05 時点・Sentry `writersbase-tools`）
+### 反映後に見えた失敗（2026-12-10 時点・Sentry `writersbase-tools`）
 
-⚠ **1.6.0 が見せてくれたもの。**Sentry に出ているのは計 8 件。うち 3 件（`-1` / `-2` / `-5`）は疎通確認のために意図的に投げたもので、**実害があるのは次の 4 件**。⚠ **未解決は 7 件**（`-7` だけ 2026-09-18 に resolved）。✅ **2026-09-26（`-8`）を最後に、2026-12-05 まで新規は 1 件も無い**（v1.12.0 を配ってからの 1 か月を含む）。⚠ **ただし下の「道具が 1 行も走らない止まり方」は Sentry に出ない**。
+⚠ **1.6.0 が見せてくれたもの。**Sentry に出ているのは計 10 件（2026-12-05 までの 8 件と、その後の `-9` / `-A`）。うち 3 件（`-1` / `-2` / `-5`）は疎通確認のために意図的に投げたもので、**実害があるのは次の 4 件**。⚠ **未解決は 8 件**（`-7` は 2026-09-18、`-9` は 2026-12-10 に resolved）。✅ **2026-09-26（`-8`）を最後に、2026-12-05 まで新規は 1 件も無かった**（v1.12.0 を配ってからの 1 か月を含む）。その後の 2 件は下の箇条の先頭 2 つ。⚠ **ただし下の「道具が 1 行も走らない止まり方」は Sentry に出ない**。
+
+- ✅ **`wordpress_outdated` が「WordPress 7.1 の最新版を API から引けません」**（`WRITERSBASE-TOOLS-A`・12-09 / 12-10 に計 6 件・dev1 / dev2 / staging）。WordPress 7.2 の公開で、同じ系の最新に載っているノードが例外になっていた。**#237 として v1.14.1 で直した**（反映は writersbase-env#261）。⚠ 反映を見てから resolve する
+- ✅ **`bin/test.rb` が status 1**（`WRITERSBASE-TOOLS-9`・1 件・2026-12-05 10:20Z・zugoga・`release` 1.14.0）。1.14.0 の実機確認で zugoga の `rake test` が 2 件落ちた回（#234）の跡。⚠ **DSN のある台で `rake test` を回すと、テストの失敗も Sentry へ載る**。2026-12-10 に resolve した
 
 - 🔴 **FreeBSD を 15.1 へ上げた DNS 機 2 台（pirazal / pirazis）で、pdns の日次ダンプが 2026-10-04 から 4 日止まった**（chubo2#240・記録は chubo2 `docs/infra-history.md` の 2026-10-08）。`pkg-static upgrade -f` で ruby が `amd64-freebsd15` 向けに入れ替わって **root の gem（native 拡張）が外れ**、periodic スクリプトが先頭の `bundle check` で exit 1 になった。⚠ **#68 の設計どおりの落ち方**（黙って `bundle install` しない）で、⚠⚠ **Ruby が起動しないので Sentry にも `writersbase-tools.log` にも何も出ない**。拾ったのは **Kuma の push モニタ**（interval 32 時間なので検知まで 1 日半）。07-18 の `ruby33` 消失（deas / pirazal / pirazis）と同じ型。⚠ **残りの 14.5 の台（deas / zugoga / shallu ほか）でも同じことが起きる** —— chubo2 は手順に「レシピを流して periodic を手で 1 回回す」を足した（`docs/infra-common.md`）。✅ **1.10.0（#174）で、`bundle check` で落ちたときに Kuma へ `down` を送るようにした**（⚠ 配って `rake install` を流し直すまでは効かない。⚠ `ruby` 自体が起動しない止まり方は、それでも interval 切れ待ち）
 - 🔴 **gomander / zugoga の hourly（`mastodon_follow` / `postgresql_snapshot`）が 2026-10-18 に約 5 時間止まった**（chubo2#277・記録は chubo2 `docs/infra-history.md`）。rbenv の Ruby を base の OpenSSL へ移す作業で ports の openssl を消したら、**root の pkg Ruby の `mysql2.so` が ports の `libssl.so.12` にリンクしていて読めなくなった**（エラーは「ginseng を読めない」と出るが実体は mysql2）。`gem pristine mysql2` で直り、同じ状態の dev24〜26 も同時に直した。拾ったのは Kuma の interval 切れ（hourly 2h）。⚠⚠ **#174 の `down` はこの型を拾えない見込み** —— `bundle check` は gem が揃っているかを見るだけで native 拡張を読まないので通り、落ちるのは `bin/wb` の `Bundler.require`（Sentry の初期化より前）。⚠ 判定は chubo2 の手順どおり **`sudo ruby -rmysql2 -e 1` のように実際に読ませる**
