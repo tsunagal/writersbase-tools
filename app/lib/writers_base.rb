@@ -63,13 +63,11 @@ module WritersBase
   # 送信前に例外メッセージから資格情報を落とす。
   #
   # ⚠⚠ **マスクの正本は Ginseng::Masking。** ここで同等品を書くと対象の列が
-  # 分かれて必ずズレるので、**使える版なら必ず `mask_urls_in` に通す**。
-  #
-  # ⚠ **いまの Gemfile.lock の ginseng-core にはまだ無い。** `mask_urls_in` は
-  # あとから public になったもので、固定している版では `Logger#mask_url` が
-  # `\\A` 錨のまま＝**例外メッセージに埋まった URL には効かない**。
-  # ginseng-core を上げたら自動でそちらが効くようにしてあるが、それまで
-  # 取りこぼさないよう `/sentry/scrub_patterns` 側にも URL の資格情報を入れてある。
+  # 分かれて必ずズレるので、**ログと同じ `Masking#mask` に通す**（#207）。
+  # 文字列なら、埋まった URL（`mask_urls_in`）と `key: value` / `key=value`（`mask_fields_in`）を伏せる。
+  # ⚠ 1.14.1 までは `mask_urls_in` だけで、`token: abc` がログでは伏せられ Sentry では素通りしていた。
+  # ⚠ ログと同じく、普通の文の語も伏せられうる（`invalid token: expired` → `invalid token: [FILTERED]`）。
+  # `/sentry/scrub_patterns` は Masking が拾わない形への保険。
   def self.scrub_sentry_event(event, _hint)
     event.exception&.values&.each do |ex| # rubocop:disable Style/HashEachMethods
       ex.value = scrub_sentry_text(ex.value)
@@ -99,8 +97,7 @@ module WritersBase
 
   def self.scrub_sentry_text(text)
     return text unless text.is_a?(String)
-    result = text
-    result = sentry_masker.mask_urls_in(result) if sentry_masker.respond_to?(:mask_urls_in)
+    result = sentry_masker.mask(text)
     sentry_scrub_patterns.each do |pattern|
       result = result.gsub(pattern, SENTRY_FILTERED)
     end
@@ -108,7 +105,7 @@ module WritersBase
   end
 
   def self.sentry_masker
-    # Logger は Ginseng::Masking を include している（版によっては未収録）。
+    # Logger は Ginseng::Masking を include している。
     @sentry_masker ||= Logger.new
     return @sentry_masker
   end

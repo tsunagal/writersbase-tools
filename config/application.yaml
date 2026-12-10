@@ -53,11 +53,10 @@ sentry:
   environment: null
   traces_sample_rate: 0
   # ⚠ `\K` で**値だけ**を伏せる。キー名は残さないと、何が伏せられたのか分からない。
-  # 1つ目は URL の userinfo（`postgres://user:pass@host`）。
-  # ⚠ ginseng-core を上げれば Ginseng::Masking が同じ役を果たすが、
-  #   固定している版にはまだ無いので、ここでも拾う。
+  # ⚠ 本線は Ginseng::Masking（ログと同じ `Masking#mask`・#207）。ここは保険で、
+  #   Masking の既定に無い名前（`auth_key`）や、パスが `mask_url_paths` に当たらない webhook を拾う。
+  #   URL の userinfo は Masking が伏せるので外した（#207）。
   scrub_patterns:
-    - '(?i)\b[a-z][a-z0-9+.-]*://[^\s:/@]+:\K[^\s@]+(?=@)'
     - '(?i)\b(?:MYSQL_PWD|PGPASSWORD)=\K\S+'
     - '(?i)\b(?:token|auth_token|auth_key|access_token|refresh_token|password|secret|api_key)=\K\S+'
     # ⚠ モロヘイヤの webhook URL は**パス**にダイジェストが載るので、URL のクエリを
