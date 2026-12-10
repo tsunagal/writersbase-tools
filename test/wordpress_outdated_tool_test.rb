@@ -51,6 +51,7 @@ module WritersBase
 
       assert_equal('', @tool.exec)
       assert_nil(@tool.alert)
+      assert_equal('OK', @tool.status_message)
     end
 
     # 🔴 自動更新が当たっていなければ heartbeat を down にする（#141 の口）
@@ -67,6 +68,41 @@ module WritersBase
       install('7.0.6')
 
       assert_equal('', @tool.exec)
+      assert_equal('OK 新しい系 7.1.2 あり', @tool.status_message)
+    end
+
+    # 🔴 新しい系が出たあと、同じ系の最新に載っていれば API は新しい系だけを返す（#237）。
+    # 古いとは言わず、up の msg で新しい系を知らせる
+    def test_only_newer_branch_offered
+      install('7.1.5')
+      @tool.define_singleton_method(:latest_versions) do |_installed|
+        ['7.2', '7.2'].map {|v| Gem::Version.new(v)}
+      end
+
+      assert_equal('', @tool.exec)
+      assert_nil(@tool.alert)
+      assert_false(@tool.failed?)
+      assert_equal('OK 新しい系 7.2 あり', @tool.status_message)
+    end
+
+    # 同じ系に新しい版があれば、新しい系が出ていても古いと言う
+    def test_outdated_with_newer_branch
+      install('7.1.4')
+      @tool.define_singleton_method(:latest_versions) do |_installed|
+        ['7.2', '7.1.5'].map {|v| Gem::Version.new(v)}
+      end
+      @tool.exec
+
+      assert_equal("WordPress が古い（#{@dir}: 導入 7.1.4 / 最新 7.1.5）", @tool.alert)
+      assert_equal('OK 新しい系 7.2 あり', @tool.status_message)
+    end
+
+    # ⚠ 候補が 1 件も無いときは判定できない
+    def test_no_offers
+      install('7.1.5')
+      @tool.define_singleton_method(:latest_versions) {|_installed| []}
+
+      assert_raise(RuntimeError) {@tool.exec}
     end
 
     def test_older_branch_outdated
@@ -89,11 +125,22 @@ module WritersBase
       assert_raise(RuntimeError) {@tool.exec}
     end
 
-    # ⚠ ブランチの提供が API に無ければ判定できない。黙らず例外にする
-    def test_branch_not_offered
-      install('5.0.1')
+    # ⚠ 同じ系の候補が無く、古い系しか返らなければ判定できない。黙らず例外にする
+    def test_only_older_branch_offered
+      install('7.3.1')
 
       assert_raise(RuntimeError) {@tool.exec}
+    end
+
+    # 2 系以上離れていても、同じ系の最新に載っていれば古いとは言わない（7.0.9 の実測は 7.2 と 7.1.5）
+    def test_two_branches_behind
+      install('7.0.9')
+      @tool.define_singleton_method(:latest_versions) do |_installed|
+        ['7.2', '7.2', '7.1.5'].map {|v| Gem::Version.new(v)}
+      end
+
+      assert_equal('', @tool.exec)
+      assert_equal('OK 新しい系 7.2 あり', @tool.status_message)
     end
   end
 end

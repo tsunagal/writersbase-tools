@@ -15,10 +15,14 @@ module WritersBase
     def exec(args = {})
       # ⚠ WordPress の無いノード（wiki / vpn）では何もせず黙って終わる
       return '' if dirs.empty?
+      @newer_branches = []
       @outdated = dirs.filter_map do |dir|
         installed = installed_version(dir)
-        latest = latest_in_branch(latest_versions(installed), installed)
-        next if installed >= latest
+        offers = latest_versions(installed)
+        newer = newer_branch(offers, installed)
+        @newer_branches.push(newer) if newer
+        latest = latest_in_branch(offers, installed)
+        next if latest.nil? || installed >= latest
         "WordPress が古い（#{dir}: 導入 #{installed} / 最新 #{latest}）"
       end
       return @outdated.join("\n")
@@ -31,6 +35,13 @@ module WritersBase
     def alert
       return nil if @outdated.blank?
       return @outdated.join(' / ')
+    end
+
+    # ⚠ 新しい系が出ていれば up の msg で知らせる（#237）。上げるかどうかは利用側が決めることなので、
+    # down にはしない
+    def status_message
+      return 'OK' if @newer_branches.blank?
+      return "OK 新しい系 #{@newer_branches.max} あり"
     end
 
     private
@@ -67,13 +78,28 @@ module WritersBase
       end
     end
 
-    # ⚠ 同じブランチの提供が API に無ければ、判定できないので例外にする
-    # （ブランチが提供を打ち切られたなら、それ自体が要対応）。
+    # ⚠⚠ 同じブランチの候補が無く、新しい系の候補があるときは `nil`（＝ 同じ系の最新に載っている）（#237）。
+    # API は、渡した版が同じ系の最新なら同じ系の候補を返さない（2026-12-10 の実測:
+    # `version=7.1.5` → 7.2 だけ、`version=7.0.9` → 7.2 と 7.1.5）。同じ系に新しい版があれば、
+    # その版が候補に入る（`version=7.1.4` → 7.2 と 7.1.5）。
+    # ⚠ 系の提供が打ち切られたかどうかは、この応答からは見分けられない。新しい系へ上げるかは利用側が決める
+    # （`status_message` で知らせるだけ）。
+    # ⚠ 候補が 1 件も無い・古い系しか無いときは、判定できないので例外にする。
     def latest_in_branch(offers, installed)
-      branch = installed.segments.first(2)
-      latest = offers.select {|v| v.segments.first(2) == branch}.max
-      raise "WordPress #{branch.join('.')} の最新版を API から引けません" unless latest
-      return latest
+      branch = branch_of(installed)
+      latest = offers.select {|v| branch_of(v) == branch}.max
+      return latest if latest
+      return nil if newer_branch(offers, installed)
+      raise "WordPress #{branch.join('.')} の最新版を API から引けません"
+    end
+
+    def newer_branch(offers, installed)
+      branch = branch_of(installed)
+      return offers.select {|v| (branch_of(v) <=> branch).positive?}.max
+    end
+
+    def branch_of(version)
+      return version.segments.first(2)
     end
 
     def http
